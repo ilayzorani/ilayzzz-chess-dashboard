@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ilayZzz - Chess Analytics</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --good: #22c55e; --bad: #ef4444; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding: 16px; }
+    .wrap { max-width: 1120px; margin: 0 auto; display: grid; gap: 14px; }
+    .filters, .kpis, .grid2 { display: grid; gap: 12px; }
+    .filters { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); background: var(--card); padding: 12px; border-radius: 12px; }
+    .kpis { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+    .grid2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+    .card { background: var(--card); padding: 14px; border-radius: 12px; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    select, input { width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: var(--text); }
+    .kpi-val { font-size: 24px; font-weight: 700; margin-top: 4px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 6px; border-bottom: 1px solid #334155; text-align: right; }
+    .pos { color: var(--good); font-weight: 600; }
+    .neg { color: var(--bad); font-weight: 600; }
+    .sim { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 10px; }
+    .sim > div { flex: 1 1 180px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1 style="margin:0;font-size:22px;">ilayZzz - דשבורד שחמט אינטראקטיבי</h1>
+    <div id="metaStatus" style="font-size:12px;color:var(--muted);">טוען נתונים...</div>
+
+    <section class="filters">
+      <div><label>פורמט</label><select id="fFormat"><option value="all">הכול</option><option value="rapid">Rapid</option><option value="blitz">Blitz</option><option value="bullet">Bullet</option></select></div>
+      <div><label>צבע</label><select id="fColor"><option value="all">הכול</option><option value="white">לבן</option><option value="black">שחור</option></select></div>
+      <div><label>מינימום משחקים לפתיחה</label><select id="fMinGames"><option value="2">2</option><option value="5" selected>5</option><option value="10">10</option><option value="20">20</option></select></div>
+      <div><label>חיפוש פתיחה</label><input id="fSearch" placeholder="למשל French / Sicilian" /></div>
+    </section>
+
+    <section class="kpis">
+      <div class="card"><label>משחקים מסוננים</label><div class="kpi-val" id="kGames">-</div></div>
+      <div class="card"><label>Performance Score</label><div class="kpi-val" id="kPerf">-</div></div>
+      <div class="card"><label>Accuracy ממוצע</label><div class="kpi-val" id="kAcc">-</div></div>
+      <div class="card"><label>Blunders ממוצע</label><div class="kpi-val" id="kBlunder">-</div></div>
+    </section>
+
+    <section class="grid2">
+      <div class="card"><canvas id="cAcpl"></canvas></div>
+      <div class="card"><canvas id="cOutcomes"></canvas></div>
+    </section>
+
+    <section class="card">
+      <h2 style="margin:0 0 6px;font-size:17px;">סימולטור "מה אם" לפתיחות</h2>
+      <div style="font-size:13px;color:var(--muted);">החלף זמנית את הסקור של פתיחה אחת בסקור יעד כדי לראות השפעה משוערת על ה-Performance של הסינון הנוכחי.</div>
+      <div class="sim">
+        <div><label>פתיחה להחלפה</label><select id="simOpening"></select></div>
+        <div><label>סקור יעד (%)</label><input id="simTarget" type="number" min="0" max="100" value="58" /></div>
+        <div class="card" style="padding:8px 12px;background:#0f172a;"><label>השפעה משוערת</label><div id="simResult" style="font-weight:700;">-</div></div>
+      </div>
+    </section>
+
+    <section class="card" style="overflow-x:auto;">
+      <h2 style="margin:0 0 8px;font-size:17px;">כל הפתיחות (לפי הסינון)</h2>
+      <table>
+        <thead><tr><th>פתיחה</th><th>משחקים</th><th>Score %</th><th>ACPL</th><th>Blunders %</th></tr></thead>
+        <tbody id="opTable"></tbody>
+      </table>
+    </section>
+  </div>
+
+  <script>
+    let ALL = [], cAcpl, cOutcomes;
+    const avg = (arr, k) => {
+      const vals = arr.map(x => Number(x[k])).filter(v => !Number.isNaN(v) && x[k] !== "");
+      return vals.length ? vals.reduce((a,b) => a+b, 0) / vals.length : 0;
+    };
+
+    function filteredRows() {
+      const fmt = fFormat.value, col = fColor.value, q = fSearch.value.trim().toLowerCase();
+      return ALL.filter(r => (fmt === "all" || r.format === fmt) && (col === "all" || r.my_color === col) && (!q || String(r.opening_family).toLowerCase().includes(q)));
+    }
+
+    function render() {
+      const rows = filteredRows(), minG = Number(fMinGames.value);
+      kGames.textContent = rows.length;
+      kPerf.textContent = (avg(rows, "score") * 100).toFixed(1) + "%";
+      kAcc.textContent = avg(rows, "accuracy_pct").toFixed(1) + "%";
+      kBlunder.textContent = avg(rows, "blunder_pct").toFixed(1) + "%";
+
+      const byOp = {};
+      for (const r of rows) {
+        const k = r.opening_family || "Unknown";
+        (byOp[k] ||= []).push(r);
+      }
+      const opRows = Object.entries(byOp)
+        .map(([opening, list]) => ({ opening, n: list.length, score: avg(list, "score")*100, acpl: avg(list, "acpl"), bl: avg(list, "blunder_pct") }))
+        .filter(x => x.n >= minG)
+        .sort((a,b) => b.score - a.score);
+
+      opTable.innerHTML = opRows.map(o => `<tr>
+        <td>${o.opening}</td><td>${o.n}</td>
+        <td class="${o.score >= 55 ? 'pos' : o.score < 45 ? 'neg' : ''}">${o.score.toFixed(1)}%</td>
+        <td>${o.acpl.toFixed(1)}</td><td>${o.bl.toFixed(1)}%</td>
+      </tr>`).join("");
+
+      const prevSim = simOpening.value;
+      simOpening.innerHTML = opRows.map(o => `<option value="${o.opening}">${o.opening} (${o.n})</option>`).join("");
+      if (opRows.some(o => o.opening === prevSim)) simOpening.value = prevSim;
+      updateSim(rows);
+
+      const opAcpl = avg(rows, "opening_acpl"), lateAcpl = avg(rows, "later_acpl");
+      cAcpl?.destroy();
+      cAcpl = new Chart(document.getElementById("cAcpl"), {
+        type: "bar",
+        data: { labels: ["פתיחה ACPL", "Mid/End ACPL"], datasets: [{ label: "ACPL", data: [opAcpl, lateAcpl], backgroundColor: ["#38bdf8", "#f59e0b"] }] },
+        options: { plugins: { legend: { display: false } } }
+      });
+
+      const wins = rows.filter(r => r.outcome === "win").length;
+      const draws = rows.filter(r => r.outcome === "draw").length;
+      const losses = rows.filter(r => r.outcome === "loss").length;
+      cOutcomes?.destroy();
+      cOutcomes = new Chart(document.getElementById("cOutcomes"), {
+        type: "doughnut",
+        data: { labels: ["ניצחונות", "תיקו", "הפסדים"], datasets: [{ data: [wins, draws, losses], backgroundColor: ["#22c55e", "#94a3b8", "#ef4444"] }] }
+      });
+    }
+
+    function updateSim(rows) {
+      const targetOp = simOpening.value, targetScore = Number(simTarget.value) / 100;
+      if (!rows.length || !targetOp) { simResult.textContent = "-"; return; }
+      const base = avg(rows, "score") * 100;
+      const simScores = rows.map(r => r.opening_family === targetOp ? targetScore : Number(r.score));
+      const next = (simScores.reduce((a,b) => a+b, 0) / simScores.length) * 100;
+      const diff = next - base;
+      simResult.textContent = `${next.toFixed(1)}% (${diff >= 0 ? "+" : ""}${diff.toFixed(2)} pp)`;
+    }
+
+    [fFormat, fColor, fMinGames, fSearch].forEach(el => el.addEventListener("input", render));
+    [simOpening, simTarget].forEach(el => el.addEventListener("input", () => updateSim(filteredRows())));
+
+    fetch("./dashboard_data.json")
+      .then(r => r.json())
+      .then(d => {
+        ALL = d;
+        metaStatus.textContent = `נטענו ${ALL.length} משחקים מ-dashboard_data.json`;
+        render();
+      })
+      .catch(() => {
+        metaStatus.textContent = "שגיאה בטעינת dashboard_data.json";
+      });
+  </script>
+</body>
+</html>
