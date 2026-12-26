@@ -72,13 +72,17 @@
   <script>
     let ALL = [], cAcpl, cOutcomes;
     const avg = (arr, k) => {
-      const vals = arr.map(x => Number(x[k])).filter(v => !Number.isNaN(v) && x[k] !== "");
+      const vals = arr.map(x => Number(x?.[k])).filter(v => Number.isFinite(v));
       return vals.length ? vals.reduce((a,b) => a+b, 0) / vals.length : 0;
     };
 
     function filteredRows() {
       const fmt = fFormat.value, col = fColor.value, q = fSearch.value.trim().toLowerCase();
-      return ALL.filter(r => (fmt === "all" || r.format === fmt) && (col === "all" || r.my_color === col) && (!q || String(r.opening_family).toLowerCase().includes(q)));
+      return ALL.filter(r =>
+        (fmt === "all" || r.format === fmt) &&
+        (col === "all" || r.my_color === col) &&
+        (!q || String(r.opening_family || "").toLowerCase().includes(q))
+      );
     }
 
     function render() {
@@ -131,7 +135,7 @@
       const targetOp = simOpening.value, targetScore = Number(simTarget.value) / 100;
       if (!rows.length || !targetOp) { simResult.textContent = "-"; return; }
       const base = avg(rows, "score") * 100;
-      const simScores = rows.map(r => r.opening_family === targetOp ? targetScore : Number(r.score));
+      const simScores = rows.map(r => r.opening_family === targetOp ? targetScore : Number(r.score || 0));
       const next = (simScores.reduce((a,b) => a+b, 0) / simScores.length) * 100;
       const diff = next - base;
       simResult.textContent = `${next.toFixed(1)}% (${diff >= 0 ? "+" : ""}${diff.toFixed(2)} pp)`;
@@ -140,15 +144,19 @@
     [fFormat, fColor, fMinGames, fSearch].forEach(el => el.addEventListener("input", render));
     [simOpening, simTarget].forEach(el => el.addEventListener("input", () => updateSim(filteredRows())));
 
-    fetch("./dashboard_data.json")
-      .then(r => r.json())
+    fetch("./dashboard_data.json?t=" + Date.now(), { cache: "no-store" })
+      .then(r => {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      })
       .then(d => {
+        if (!Array.isArray(d)) throw new Error("JSON אינו מערך");
         ALL = d;
         metaStatus.textContent = `נטענו ${ALL.length} משחקים מ-dashboard_data.json`;
         render();
       })
-      .catch(() => {
-        metaStatus.textContent = "שגיאה בטעינת dashboard_data.json";
+      .catch(err => {
+        metaStatus.textContent = "שגיאה בטעינת dashboard_data.json: " + err.message;
       });
   </script>
 </body>
