@@ -13,8 +13,9 @@
     .filters, .kpis, .grid2 { display: grid; gap: 12px; }
     .filters { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); background: var(--card); padding: 12px; border-radius: 12px; }
     .kpis { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
-    .grid2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
-    .card { background: var(--card); padding: 14px; border-radius: 12px; }
+    .grid2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); align-items: stretch; }
+    .card { background: var(--card); padding: 14px; border-radius: 12px; display: flex; flex-direction: column; }
+    .chart-box { position: relative; height: 340px; width: 100%; }
     label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
     select, input { width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: var(--text); }
     .kpi-val { font-size: 24px; font-weight: 700; margin-top: 4px; }
@@ -46,8 +47,8 @@
     </section>
 
     <section class="grid2">
-      <div class="card"><canvas id="cAcpl"></canvas></div>
-      <div class="card"><canvas id="cOutcomes"></canvas></div>
+      <div class="card"><div class="chart-box"><canvas id="cOutcomes"></canvas></div></div>
+      <div class="card"><div class="chart-box"><canvas id="cAcpl"></canvas></div></div>
     </section>
 
     <section class="card">
@@ -56,7 +57,7 @@
       <div class="sim">
         <div><label>פתיחה להחלפה</label><select id="simOpening"></select></div>
         <div><label>סקור יעד (%)</label><input id="simTarget" type="number" min="0" max="100" value="58" /></div>
-        <div class="card" style="padding:8px 12px;background:#0f172a;"><label>השפעה משוערת</label><div id="simResult" style="font-weight:700;">-</div></div>
+        <div class="card" style="padding:8px 12px;background:#0f172a;"><label>השפעה משוערת</label><div id="simResult" dir="ltr" style="font-weight:700;text-align:right;">-</div></div>
       </div>
     </section>
 
@@ -117,8 +118,32 @@
       cAcpl?.destroy();
       cAcpl = new Chart(document.getElementById("cAcpl"), {
         type: "bar",
-        data: { labels: ["פתיחה ACPL", "Mid/End ACPL"], datasets: [{ label: "ACPL", data: [opAcpl, lateAcpl], backgroundColor: ["#38bdf8", "#f59e0b"] }] },
-        options: { plugins: { legend: { display: false } } }
+        data: {
+          labels: ["פתיחה ACPL", "Mid/End ACPL"],
+          datasets: [{
+            label: "ACPL",
+            data: [opAcpl, lateAcpl],
+            backgroundColor: ["#38bdf8", "#f59e0b"],
+            borderRadius: 8,
+            maxBarThickness: 120
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: {
+              beginAtZero: true,
+              ticks: { color: "#94a3b8" },
+              grid: { color: "rgba(148, 163, 184, 0.15)" }
+            },
+            x: {
+              ticks: { color: "#f8fafc" },
+              grid: { display: false }
+            }
+          }
+        }
       });
 
       const wins = rows.filter(r => r.outcome === "win").length;
@@ -127,7 +152,12 @@
       cOutcomes?.destroy();
       cOutcomes = new Chart(document.getElementById("cOutcomes"), {
         type: "doughnut",
-        data: { labels: ["ניצחונות", "תיקו", "הפסדים"], datasets: [{ data: [wins, draws, losses], backgroundColor: ["#22c55e", "#94a3b8", "#ef4444"] }] }
+        data: { labels: ["ניצחונות", "תיקו", "הפסדים"], datasets: [{ data: [wins, draws, losses], backgroundColor: ["#22c55e", "#94a3b8", "#ef4444"] }] },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: "#f8fafc" } } }
+        }
       });
     }
 
