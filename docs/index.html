@@ -47,7 +47,10 @@
     </section>
 
     <section class="grid2">
-      <div class="card"><div class="chart-box"><canvas id="cOutcomes"></canvas></div></div>
+      <div class="card">
+        <div id="outcomePct" style="font-size:13px;color:var(--muted);text-align:center;margin-bottom:8px;"></div>
+        <div class="chart-box"><canvas id="cOutcomes"></canvas></div>
+      </div>
       <div class="card"><div class="chart-box"><canvas id="cAcpl"></canvas></div></div>
     </section>
 
@@ -149,6 +152,12 @@
       const wins = rows.filter(r => r.outcome === "win").length;
       const draws = rows.filter(r => r.outcome === "draw").length;
       const losses = rows.filter(r => r.outcome === "loss").length;
+      const total = wins + draws + losses || 1;
+      const pW = ((wins / total) * 100).toFixed(1);
+      const pD = ((draws / total) * 100).toFixed(1);
+      const pL = ((losses / total) * 100).toFixed(1);
+      outcomePct.textContent = `ניצחונות: ${pW}% · תיקו: ${pD}% · הפסדים: ${pL}%`;
+
       cOutcomes?.destroy();
       cOutcomes = new Chart(document.getElementById("cOutcomes"), {
         type: "doughnut",
@@ -156,7 +165,18 @@
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          plugins: { legend: { labels: { color: "#f8fafc" } } }
+          plugins: {
+            legend: { labels: { color: "#f8fafc" } },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => {
+                  const val = Number(ctx.raw || 0);
+                  const pct = ((val / total) * 100).toFixed(1);
+                  return ` ${ctx.label}: ${val} (${pct}%)`;
+                }
+              }
+            }
+          }
         }
       });
     }
